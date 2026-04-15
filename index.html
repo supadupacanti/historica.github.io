@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Historica — Chaotic Industry</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Crimson+Pro:wght@400;600&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1008; --parchment: #f5edd6; --parchment-dark: #e8d9b5; --parchment-deeper: #d4c090;
+    --sepia: #8b5e3c; --gold: #c9920a; --correct: #2d5a2d; --wrong: #8b1a1a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Crimson Pro', serif; background: var(--parchment); color: var(--ink); min-height: 100vh; overflow-x: hidden; }
+  
+  .screen { display: none; min-height: 100vh; padding: 20px; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .screen.active { display: flex; }
+  .panel { background: var(--parchment); border: 1px solid var(--parchment-deeper); padding: 2rem; box-shadow: 0 4px 24px rgba(0,0,0,0.2); max-width: 500px; width: 100%; text-align: center; z-index: 10; }
+  
+  .btn { font-family: 'Special Elite', monospace; padding: 1rem; border: none; cursor: pointer; text-transform: uppercase; width: 100%; margin-bottom: 0.8rem; }
+  .btn-primary { background: var(--ink); color: var(--parchment); box-shadow: 3px 3px 0 var(--sepia); }
+
+  /* Chaotic Answer Buttons */
+  .chaotic-btn {
+    position: absolute; /* This allows them to go anywhere */
+    padding: 15px 25px;
+    font-family: 'Special Elite', monospace;
+    background: var(--parchment-dark);
+    border: 2px solid var(--ink);
+    cursor: pointer;
+    min-width: 150px;
+    max-width: 250px;
+    z-index: 20;
+    transition: transform 0.2s;
+  }
+  .chaotic-btn:hover { transform: scale(1.1) rotate(2deg); background: var(--parchment-deeper); }
+  .chaotic-btn.correct { background: var(--correct) !important; color: white; }
+  .chaotic-btn.wrong { background: var(--wrong) !important; color: white; }
+
+  /* Leaderboard Styling */
+  .player-list { list-style: none; margin: 1rem 0; width: 100%; }
+  .player-list li { 
+    padding: 12px; 
+    margin-bottom: 5px; 
+    background: var(--parchment-dark); 
+    display: flex; 
+    justify-content: space-between; 
+    border-radius: 4px;
+    transition: all 0.5s ease; /* Makes the shuffle look smooth */
+  }
+
+  /* Overlays */
+  .waiting-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); color: white; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+  .waiting-overlay.active { display: flex; }
+
+  .game-header { position: fixed; top: 0; width: 100%; background: var(--ink); color: white; padding: 10px 20px; display: flex; justify-content: space-between; z-index: 50; }
+  .timer-bar { position: fixed; top: 44px; height: 6px; background: var(--gold); width: 100%; transition: width 1s linear; z-index: 50; }
+</style>
+</head>
+<body>
+
+<div id="wait-overlay" class="waiting-overlay">
+  <h2 style="font-family:'Playfair Display'; font-size: 2rem;">Answer Locked!</h2>
+  <p style="font-family:'Special Elite'; color: var(--gold);">Waiting for the other historians...</p>
+</div>
+
+<div id="home-screen" class="screen active">
+  <div class="panel">
+    <h1 style="font-family:'Playfair Display'; font-size: 3rem;">Historica</h1>
+    <button class="btn btn-primary" onclick="showScreen('host-setup-screen')">Host Game</button>
+    <button class="btn btn-primary" style="background:#444" onclick="showScreen('join-screen')">Join Game</button>
+  </div>
+</div>
+
+<div id="host-setup-screen" class="screen">
+  <div class="panel">
+    <h2>Host Setup</h2>
+    <input type="text" id="host-name-input" placeholder="Your Name" style="width:100%; padding:10px; margin: 10px 0;">
+    <label style="display:block; text-align:left; font-size:0.8rem;">Time Limit (Seconds)</label>
+    <input type="number" id="time-limit-input" value="15" min="5" style="width:100%; padding:10px; margin-bottom: 20px;">
+    <button class="btn btn-primary" onclick="createRoom()">Open the Chamber</button>
+  </div>
+</div>
+
+<div id="join-screen" class="screen">
+  <div class="panel">
+    <h2>Join the Era</h2>
+    <input type="text" id="join-name-input" placeholder="Your Name" style="width:100%; padding:10px; margin: 10px 0;">
+    <input type="text" id="join-code-input" placeholder="Room Code" style="width:100%; padding:10px; margin-bottom: 20px; text-transform:uppercase;">
+    <p>Select Persona:</p>
+    <select id="join-emoji-input" style="width:100%; padding:10px; margin-bottom:20px;">
+      <option value="🎩">🎩 Lincoln</option>
+      <option value="💡">💡 Edison</option>
+      <option value="🧪">🧪 Curie</option>
+      <option value="✈️">✈️ Wright</option>
+    </select>
+    <button class="btn btn-primary" onclick="joinRoom()">Enter Room</button>
+  </div>
+</div>
+
+<div id="lobby-screen" class="screen">
+  <div class="panel">
+    <p>ROOM CODE</p>
+    <h1 id="display-room-code" style="color:var(--gold); font-size:3.5rem;">----</h1>
+    <ul id="player-list" class="player-list"></ul>
+    <button id="start-btn" class="btn btn-primary" style="display:none;" onclick="startGame()">Commence</button>
+  </div>
+</div>
+
+<div id="game-screen" class="screen">
+  <div class="game-header">
+    <div id="q-count">Q 1/10</div>
+    <div id="score-display">0 pts</div>
+  </div>
+  <div id="timer-bar" class="timer-bar"></div>
+  <div class="panel" id="q-panel" style="margin-top: -100px;">
+    <p id="q-text" style="font-size:1.4rem; font-weight:bold;"></p>
+  </div>
+  <div id="chaotic-area"></div>
+</div>
+
+<div id="leaderboard-screen" class="screen">
+  <div class="panel">
+    <h2 style="font-family:'Playfair Display'; margin-bottom: 1rem;">Leaderboard</h2>
+    <ul id="lb-list" class="player-list"></ul>
+    <button id="next-btn" class="btn btn-primary" style="display:none;" onclick="nextQuestion()">Next Question</button>
+    <p id="wait-msg-lb" style="display:none;">Waiting for Host...</p>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue, update, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+  // Using your configuration from image_15e8ae.png
+  const firebaseConfig = {
+    apiKey: "AIzaSyDW-UE-a4TMRcfz3E13mLOgBtx6bywwCtE",
+    authDomain: "history-780ec.firebaseapp.com",
+    databaseURL: "https://history-780ec-default-rtdb.firebaseio.com",
+    projectId: "history-780ec",
+    storageBucket: "history-780ec.firebasestorage.app",
+    messagingSenderId: "426243337205",
+    appId: "1:426243337205:web:fc7f097a6fa0497297cebc",
+    measurementId: "G-Q1Z3N3BSVB"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const BANK = [
+    { q: "Which Commodore forced Japan to open ports in 1853?", a: ["Matthew Perry", "John Jones", "David Farragut", "Winfield Scott"], c: 0 },
+    { q: "What was Darwin's 1859 work on evolution?", a: ["On the Origin of Species", "The Descent of Man", "Geology", "The Voyage"], c: 0 },
+    { q: "Which fort's bombardment began the Civil War?", a: ["Fort Sumter", "Fort McHenry", "Fort Knox", "Fort Lee"], c: 0 },
+    { q: "Who developed the practical light bulb in 1879?", a: ["Thomas Edison", "Nikola Tesla", "Humphry Davy", "Joseph Swan"], c: 0 },
+    { q: "The Statue of Liberty was a gift from which country?", a: ["France", "Britain", "Germany", "Italy"], c: 0 }
+  ];
+
+  let state = { 
+    isHost: false, 
+    myId: 'p'+Math.random().toString(36).slice(2, 7), 
+    roomCode: '', 
+    currentQIndex: -1, 
+    myScore: 0, 
+    timeLimit: 15 
+  };
+
+  window.showScreen = (id) => { 
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
+    document.getElementById(id).classList.add('active'); 
+  };
+
+  window.createRoom = async () => {
+    const name = document.getElementById('host-name-input').value || 'Host';
+    state.timeLimit = parseInt(document.getElementById('time-limit-input').value) || 15;
+    state.roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+    state.isHost = true;
+    
+    await set(ref(db, 'rooms/' + state.roomCode), { 
+      status: 'lobby', 
+      currentQ: -1, 
+      questions: [...BANK].sort(() => Math.random() - 0.5), 
+      timeLimit: state.timeLimit,
+      players: { [state.myId]: { name, score: 0, emoji: '👑', answered: false } } 
+    });
+    
+    setupSync();
+    document.getElementById('display-room-code').textContent = state.roomCode;
+    document.getElementById('start-btn').style.display = 'block';
+    showScreen('lobby-screen');
+  };
+
+  window.joinRoom = async () => {
+    const code = document.getElementById('join-code-input').value.toUpperCase();
+    const name = document.getElementById('join-name-input').value || 'Player';
+    const emoji = document.getElementById('join-emoji-input').value;
+    const snap = await get(ref(db, `rooms/${code}`));
+    if (snap.exists()) {
+      state.roomCode = code;
+      state.timeLimit = snap.val().timeLimit || 15;
+      await update(ref(db, `rooms/${code}/players/${state.myId}`), { name, score: 0, emoji, answered: false });
+      setupSync();
+      document.getElementById('display-room-code').textContent = code;
+      showScreen('lobby-screen');
+    } else { alert("Chamber not found!"); }
+  };
+
+  function setupSync() {
+    onValue(ref(db, 'rooms/' + state.roomCode), (snapshot) => {
+      const room = snapshot.val();
+      if (!room) return;
+
+      // Handle Leaderboard Sorting
+      const playerList = Object.values(room.players || {});
+      const sorted = playerList.sort((a, b) => b.score - a.score);
+      const html = sorted.map(p => `<li><span>${p.emoji} ${p.name}</span> <b>${p.score}</b></li>`).join('');
+      document.getElementById('player-list').innerHTML = html;
+      document.getElementById('lb-list').innerHTML = html;
+
+      // Game States
+      if (room.status === 'question' && state.currentQIndex !== room.currentQ) {
+        state.currentQIndex = room.currentQ;
+        state.questions = room.questions;
+        document.getElementById('wait-overlay').classList.remove('active');
+        renderQuestion();
+      } else if (room.status === 'leaderboard') {
+        document.getElementById('wait-overlay').classList.remove('active');
+        showScreen('leaderboard-screen');
+        if (state.isHost) document.getElementById('next-btn').style.display = 'block';
+        else document.getElementById('wait-msg-lb').style.display = 'block';
+      }
+
+      // Auto-advance if everyone answered
+      if (state.isHost && room.status === 'question') {
+        const allDone = Object.values(room.players).every(p => p.answered);
+        if (allDone) setTimeout(() => update(ref(db, `rooms/${state.roomCode}`), { status: 'leaderboard' }), 1000);
+      }
+    });
+  }
+
+  window.startGame = () => update(ref(db, `rooms/${state.roomCode}`), { status: 'question', currentQ: 0 });
+
+  function renderQuestion() {
+    const qData = state.questions[state.currentQIndex];
+    document.getElementById('q-count').innerText = `Q ${state.currentQIndex + 1}/${state.questions.length}`;
+    document.getElementById('q-text').innerText = qData.q;
+    
+    const container = document.getElementById('chaotic-area');
+    container.innerHTML = '';
+    
+    // Shuffled answers
+    const choices = qData.a.map((text, i) => ({ text, isCorrect: i === qData.c }))
+                          .sort(() => Math.random() - 0.5);
+
+    choices.forEach(choice => {
+      const btn = document.createElement('button');
+      btn.className = 'chaotic-btn';
+      btn.innerText = choice.text;
+
+      // Randomized Positions (Avoiding the center panel)
+      const randomX = Math.random() * (window.innerWidth - 200);
+      const randomY = Math.random() * (window.innerHeight - 150);
+      const randomRot = (Math.random() - 0.5) * 40;
+
+      btn.style.left = randomX + 'px';
+      btn.style.top = randomY + 'px';
+      btn.style.transform = `rotate(${randomRot}deg)`;
+
+      btn.onclick = () => {
+        if (choice.isCorrect) state.myScore += 100;
+        document.querySelectorAll('.chaotic-btn').forEach(b => {
+          b.disabled = true;
+          if (b.innerText === qData.a[qData.c]) b.classList.add('correct');
+          else b.classList.add('wrong');
+        });
+        
+        update(ref(db, `rooms/${state.roomCode}/players/${state.myId}`), { answered: true, score: state.myScore });
+        document.getElementById('score-display').innerText = `${state.myScore} pts`;
+        
+        setTimeout(() => {
+          if (document.getElementById('game-screen').classList.contains('active')) {
+            document.getElementById('wait-overlay').classList.add('active');
+          }
+        }, 1200);
+      };
+      container.appendChild(btn);
+    });
+
+    // Sync timer with Host Settings
+    const bar = document.getElementById('timer-bar');
+    bar.style.transition = 'none'; bar.style.width = '100%';
+    setTimeout(() => { bar.style.transition = `width ${state.timeLimit}s linear`; bar.style.width = '0%'; }, 100);
+    showScreen('game-screen');
+  }
+
+  window.nextQuestion = async () => {
+    const next = state.currentQIndex + 1;
+    if (next >= state.questions.length) { alert("Era Ended!"); return; }
+    const snap = await get(ref(db, `rooms/${state.roomCode}/players`));
+    const players = snap.val();
+    for (let id in players) players[id].answered = false;
+    update(ref(db, `rooms/${state.roomCode}`), { status: 'question', currentQ: next, players: players });
+  };
+</script>
+</body>
+</html>
